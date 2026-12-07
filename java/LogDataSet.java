@@ -1,0 +1,303 @@
+import java.io.File;
+import java.io.IOException;
+// writes text to a file
+import java.io.PrintWriter;
+//Represents a date and time so we can compare requests and select time ranges.
+import java.time.LocalDateTime;
+//Defines the timestamp format, such as 2026-12-06T10:05:00.
+import java.time.format.DateTimeFormatter;
+//Handles timestamps that cannot be converted into dates and times.
+import java.time.format.DateTimeParseException;
+//Makes date validation strict, so a date such as February 30 is rejected.
+import java.time.format.ResolverStyle;
+import java.util.Scanner;
+
+/** Stores log events and calculates statistics using arrays and loops. */
+public class LogDataSet {
+    private LogEvent[] events = new LogEvent[0];
+    private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter
+            .ofPattern("uuuu-MM-dd'T'HH:mm:ss").withResolverStyle(ResolverStyle.STRICT);
+
+    public static LocalDateTime parseTime(String text) {
+        return LocalDateTime.parse(text, TIMESTAMP);
+    }
+
+    // Build a separate array so a failed load preserves the previous data.
+    public void load(File file) throws IOException {
+        LogEvent[] loaded = new LogEvent[0];
+        try (Scanner input = new Scanner(file, "UTF-8")) {
+            if (!input.hasNextLine()) {
+                throw new IOException("Expected the header timestamp,ip,status.");
+            }
+            String header = input.nextLine();
+            if (!header.replace("\uFEFF", "").replace(" ", "")
+                    .equalsIgnoreCase("timestamp,ip,status")) {
+                throw new IOException("Expected the header timestamp,ip,status.");
+            }
+            int lineNumber = 1;
+            while (input.hasNextLine()) {
+                String line = input.nextLine();
+                lineNumber++;
+                if (!line.isBlank()) {
+                    String[] fields = line.split(",", -1);
+                    try {
+                        if (fields.length != 3) {
+                            throw new IllegalArgumentException("Expected three comma-separated fields.");
+                        }
+                        LocalDateTime time = parseTime(fields[0]);
+                        String ip = fields[1].trim();
+                        int status = Integer.parseInt(fields[2].trim());
+                        LogEvent event = new LogEvent(time, ip, status);
+
+                        // Extends the array in a similar way to 'add' in HW7's DataSet.
+                        LogEvent[] expanded = new LogEvent[loaded.length + 1];
+                        for (int i = 0; i < loaded.length; i++) {
+                            expanded[i] = loaded[i];
+                        }
+                        expanded[loaded.length] = event;
+                        loaded = expanded;
+                    } catch (IllegalArgumentException error) {
+                        throw new IOException("Line " + lineNumber + ": " + error.getMessage(), error);
+                    } catch (DateTimeParseException error) {
+                        throw new IOException("Line " + lineNumber + ": invalid timestamp.", error);
+                    }
+                }
+            }
+            if (input.ioException() != null) {
+                throw new IOException("Could not finish reading the file.", input.ioException());
+            }
+        }
+        events = loaded;
+    }
+
+    public int size() {
+        return events.length;
+    }
+
+    private boolean inRange(LogEvent event, LocalDateTime start, LocalDateTime end) {
+        if (start == null) {
+            return true;
+        }
+        return !event.getTimestamp().isBefore(start) && event.getTimestamp().isBefore(end);
+    }
+
+    private void validateRange(LocalDateTime start, LocalDateTime end) {
+        if (start == null && end == null) {
+            return;
+        }
+        if (start == null || end == null) {
+            throw new IllegalArgumentException("Provide both start and end, or select all times.");
+        }
+        if (!start.isBefore(end)) {
+            throw new IllegalArgumentException("Start must precede end.");
+        }
+    }
+
+    public int countRequests(String ip, LocalDateTime start, LocalDateTime end) {
+        validateRange(start, end);
+        int count = 0;
+        for (int i = 0; i < events.length; i++) {
+            if (inRange(events[i], start, end)) {
+                if (ip == null || events[i].getIp().equals(ip)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    // Store each matching IP once in a String array.
+    private String[] uniqueIps(LocalDateTime start, LocalDateTime end) {
+        String[] ips = new String[events.length];
+        int count = 0;
+        for (int i = 0; i < events.length; i++) {
+            if (inRange(events[i], start, end)) {
+                boolean found = false;
+                for (int j = 0; j < count; j++) {
+                    if (ips[j].equals(events[i].getIp())) {
+                        //found keeps track of whether the current IP address is already in the array.
+                        found = true;
+                    }
+                }
+                if (!found) {
+                    ips[count] = events[i].getIp();
+                    count++;
+                }
+            }
+        }
+        String[] result = new String[count];
+        for (int i = 0; i < count; i++) {
+            result[i] = ips[i];
+        }
+        return result;
+    }
+
+    public String summary(LocalDateTime start, LocalDateTime end) {
+        validateRange(start, end);
+        int[] statusCounts = new int[600];
+        LocalDateTime first = null;
+        LocalDateTime last = null;
+        int total = 0;
+        for (int i = 0; i < events.length; i++) {
+            if (inRange(events[i], start, end)) {
+                total++;
+                statusCounts[events[i].getStatus()]++;
+                LocalDateTime time = events[i].getTimestamp();
+                if (first == null || time.isBefore(first)) {
+                    first = time;
+                }
+                if (last == null || time.isAfter(last)) {
+                    last = time;
+                }
+            }
+        }
+        String[] ips = uniqueIps(start, end);
+        String result = "Requests: " + total + "\nUnique IPs: " + ips.length;
+        if (first != null) {
+            result = result + "\nFirst request: " + first.format(TIMESTAMP);
+            result = result + "\nLast request: " + last.format(TIMESTAMP);
+        }
+        result = result + "\nHTTP status counts:";
+        for (int status = 100; status < statusCounts.length; status++) {
+            if (statusCounts[status] > 0) {
+                result = result + "\n  " + status + ": " + statusCounts[status];
+            }
+        }
+        return result;
+    }
+
+    public String[] topIps(int limit, LocalDateTime start, LocalDateTime end) {
+        validateRange(start, end);
+        if (limit <= 0) {
+            throw new IllegalArgumentException("The limit must be positive.");
+        }
+        String[] ips = uniqueIps(start, end);
+        int[] counts = new int[ips.length];
+        for (int i = 0; i < ips.length; i++) {
+            counts[i] = countRequests(ips[i], start, end);
+        }
+
+        // Selection sort keeps each IP next to its request count.
+        for (int i = 0; i < ips.length; i++) {
+            int best = i;
+            for (int j = i + 1; j < ips.length; j++) {
+                if (counts[j] > counts[best]
+                        || (counts[j] == counts[best] && ips[j].compareTo(ips[best]) < 0)) {
+                    best = j;
+                }
+            }
+            String savedIp = ips[i];
+            ips[i] = ips[best];
+            ips[best] = savedIp;
+            int savedCount = counts[i];
+            counts[i] = counts[best];
+            counts[best] = savedCount;
+        }
+        int resultSize = Math.min(limit, ips.length);
+        String[] results = new String[resultSize];
+        for (int i = 0; i < results.length; i++) {
+            results[i] = ips[i] + " - " + counts[i] + " requests";
+        }
+        return results;
+    }
+
+    public String[] find401Alerts(int threshold, LocalDateTime start, LocalDateTime end) {
+        validateRange(start, end);
+        if (threshold <= 0) {
+            throw new IllegalArgumentException("The threshold must be positive.");
+        }
+        String[] ips = new String[events.length];
+        LocalDateTime[] intervals = new LocalDateTime[events.length];
+        int[] counts = new int[events.length];
+        int groupCount = 0;
+
+        for (int i = 0; i < events.length; i++) {
+            if (events[i].getStatus() == 401 && inRange(events[i], start, end)) {
+                LocalDateTime time = events[i].getTimestamp();
+                int minute = time.getMinute() / 5 * 5;
+                LocalDateTime interval = time.withMinute(minute).withSecond(0).withNano(0);
+                int match = -1;
+                for (int j = 0; j < groupCount; j++) {
+                    if (ips[j].equals(events[i].getIp()) && intervals[j].equals(interval)) {
+                        match = j;
+                    }
+                }
+                if (match == -1) {
+                    match = groupCount;
+                    ips[match] = events[i].getIp();
+                    intervals[match] = interval;
+                    groupCount++;
+                }
+                counts[match]++;
+            }
+        }
+
+        // Sort groups by time, then by IP, even if file rows were out of order.
+        for (int i = 0; i < groupCount; i++) {
+            int first = i;
+            for (int j = i + 1; j < groupCount; j++) {
+                if (intervals[j].isBefore(intervals[first])
+                        || (intervals[j].equals(intervals[first]) && ips[j].compareTo(ips[first]) < 0)) {
+                    first = j;
+                }
+            }
+            LocalDateTime savedTime = intervals[i];
+            intervals[i] = intervals[first];
+            intervals[first] = savedTime;
+            String savedIp = ips[i];
+            ips[i] = ips[first];
+            ips[first] = savedIp;
+            int savedCount = counts[i];
+            counts[i] = counts[first];
+            counts[first] = savedCount;
+        }
+        int alertCount = 0;
+        for (int i = 0; i < groupCount; i++) {
+            if (counts[i] >= threshold) {
+                alertCount++;
+            }
+        }
+        String[] alerts = new String[alertCount];
+        int next = 0;
+        for (int i = 0; i < groupCount; i++) {
+            if (counts[i] >= threshold) {
+                alerts[next] = intervals[i].format(TIMESTAMP) + " to "
+                        + intervals[i].plusMinutes(5).format(TIMESTAMP)
+                        + " | " + ips[i] + " | " + counts[i] + " HTTP 401 responses";
+                next++;
+            }
+        }
+        return alerts;
+    }
+
+    public String report(int threshold, LocalDateTime start, LocalDateTime end) {
+        validateRange(start, end);
+        String range = "All times";
+        if (start != null) {
+            range = start.format(TIMESTAMP) + " to " + end.format(TIMESTAMP);
+        }
+        String result = "Network Log Analyzer\nRange: " + range + " (end excluded)\n\n";
+        result = result + summary(start, end) + "\n\nTop IPs\n";
+        String[] top = topIps(10, start, end);
+        for (int i = 0; i < top.length; i++) {
+            result = result + top[i] + "\n";
+        }
+        result = result + "\n401 alerts (threshold " + threshold + ")\n";
+        result = result + "Only requests in the selected range count toward fixed five-minute intervals.\n";
+        String[] alerts = find401Alerts(threshold, start, end);
+        for (int i = 0; i < alerts.length; i++) {
+            result = result + alerts[i] + "\n";
+        }
+        return result;
+    }
+
+    public void saveReport(File file, int threshold, LocalDateTime start, LocalDateTime end) throws IOException {
+        String text = report(threshold, start, end);
+        try (PrintWriter output = new PrintWriter(file, "UTF-8")) {
+            output.print(text);
+            if (output.checkError()) {
+                throw new IOException("Could not finish writing the report.");
+            }
+        }
+    }
+}

@@ -132,6 +132,31 @@ public class LogDataSet {
         }
         return count;
     }
+    public String[] requestsForIp(String ip, LocalDateTime start,
+        LocalDateTime end) {
+
+    if (ip == null || ip.equals("")) {
+        throw new IllegalArgumentException("Enter an IP address.");
+    }
+
+    int count = countRequests(ip, start, end);
+    String[] results = new String[count];
+    int next = 0;
+
+    for (int i = 0; i < events.length; i++) {
+        if (events[i].getIp().equals(ip)
+                && inRange(events[i], start, end)) {
+
+            results[next] = events[i].getTimestamp().format(TIMESTAMP)
+                    + " | " + events[i].getIp()
+                    + " | " + events[i].getStatus();
+
+            next++;
+        }
+    }
+
+    return results;
+}
 
     // Store each matching IP once in a String array.
     private String[] uniqueIps(LocalDateTime start, LocalDateTime end) {

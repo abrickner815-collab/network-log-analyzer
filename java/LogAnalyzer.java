@@ -98,6 +98,7 @@ public class LogAnalyzer {
                     System.out.println("save    - Save the current analysis to a text report.");
                     System.out.println("help    - Show these command descriptions.");
                     System.out.println("quit    - Exit the program.");
+                    System.out.println("request - Show requests from one IP in the selected time range.");
                     System.out.println("File paths are relative to the folder where you started the program, or can be full paths.");
                     System.out.println("CSV source addresses must be IPv4, such as 192.0.2.10.");
                     System.out.println("Times use yyyy-MM-ddTHH:mm:ss. Ranges include start and exclude end.");
@@ -109,6 +110,7 @@ public class LogAnalyzer {
                     end = null;
                     System.out.println("Loaded " + data.size() + " requests. Range reset to all times.");
                 } else if (!data.isLoaded() && (command.equals("summary") || command.equals("top")
+                        || command.equals("requests")
                         || command.equals("range") || command.equals("all")
                         || command.equals("alerts") || command.equals("save"))) {
                     System.out.println("Load a CSV file first using the load command.");
@@ -118,6 +120,17 @@ public class LogAnalyzer {
                     int limit = positiveInt("How many IPs? ");
                     String[] results = data.topIps(limit, start, end);
                     printRows(results);
+                } else if (command.equals("top")) {
+                    int limit = positiveInt("How many IPs? ");
+                    String[] results = data.topIps(limit, start, end);
+                    printRows(results);
+
+                } else if (command.equals("requests")) {
+                    String ip = prompt("Source IP address: ");
+                    String[] results = data.requestsForIp(ip, start, end);
+                    System.out.println("Timestamp | Source IP | HTTP status");
+                    printRows(results);
+
                 } else if (command.equals("range")) {
                     String startText = prompt("Start time (example: 2026-12-06T10:05:00): ");
                     LocalDateTime newStart = LogDataSet.parseTime(startText);

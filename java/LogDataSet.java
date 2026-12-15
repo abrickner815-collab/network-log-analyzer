@@ -375,7 +375,7 @@ public LocalDateTime[] getHeatmapIntervals(
 
 public int[][] buildHeatmapCounts(String[] ips,
         LocalDateTime[] intervals,
-        LocalDateTime start, LocalDateTime end) {
+        LocalDateTime start, LocalDateTime end, boolean only401) {
 
     validateRange(start, end);
 
@@ -392,7 +392,9 @@ public int[][] buildHeatmapCounts(String[] ips,
                     LocalDateTime interval = intervalStart(time);
 
                     if (interval.equals(intervals[col])) {
+                        if (only401 == false || events[i].getStatus() == 401) {
                         counts[row][col]++;
+                        }
                     }
                 }
             }

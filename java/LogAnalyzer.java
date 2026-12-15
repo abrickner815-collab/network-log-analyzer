@@ -124,11 +124,23 @@ public class LogAnalyzer {
                     String[] results = data.intervalCounts(start, end);
                     printRows(results);
                 } else if (command.equals("heatmap")) {
+                    int choice = positiveInt("Enter 1 for all requests or 2 for 401 Unauthorized: ");
+                    if (choice != 1 && choice != 2) {
+                            throw new IllegalArgumentException("Choose 1 or 2.");
+                        }
+                    boolean only401 = false;
+                    String title = "All requests";
+
+                    if (choice == 2) {
+                            only401 = true;
+                            title = "401 Unauthorized requests";
+                        }
                     String[] ips = data.getHeatmapIps(start, end);
                     LocalDateTime[] intervals = data.getHeatmapIntervals(start, end);
-                    int[][] counts = data.buildHeatmapCounts(ips, intervals, start, end);
+                    int[][] counts = data.buildHeatmapCounts(
+                    ips, intervals, start, end, only401);
                     HeatmapView view = new HeatmapView();
-                    view.show(ips, intervals, counts);
+                    view.show(ips, intervals, counts, title);
                 } else if (command.equals("top")) {
                     int limit = positiveInt("How many IPs? ");
                     String[] results = data.topIps(limit, start, end);

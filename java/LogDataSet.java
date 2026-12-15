@@ -315,6 +315,92 @@ public String[] intervalCounts(LocalDateTime start, LocalDateTime end) {
 
     return results;
 }
+public String[] getHeatmapIps(LocalDateTime start, LocalDateTime end) {
+    validateRange(start, end);
+    return uniqueIps(start, end);
+}
+
+public LocalDateTime[] getHeatmapIntervals(
+        LocalDateTime start, LocalDateTime end) {
+
+    validateRange(start, end);
+
+    LocalDateTime[] intervals = new LocalDateTime[events.length];
+    int count = 0;
+
+    for (int i = 0; i < events.length; i++) {
+        if (inRange(events[i], start, end)) {
+            LocalDateTime time = events[i].getTimestamp();
+            LocalDateTime interval = intervalStart(time);
+
+            boolean found = false;
+
+            for (int j = 0; j < count; j++) {
+                if (intervals[j].equals(interval)) {
+                    found = true;
+                }
+            }
+
+            if (!found) {
+                intervals[count] = interval;
+                count++;
+            }
+        }
+    }
+
+    // Sort the interval starting times.
+    for (int i = 0; i < count; i++) {
+        int earliest = i;
+
+        for (int j = i + 1; j < count; j++) {
+            if (intervals[j].isBefore(intervals[earliest])) {
+                earliest = j;
+            }
+        }
+
+        LocalDateTime savedTime = intervals[i];
+        intervals[i] = intervals[earliest];
+        intervals[earliest] = savedTime;
+    }
+
+    // Return only the positions that contain interval times.
+    LocalDateTime[] results = new LocalDateTime[count];
+
+    for (int i = 0; i < count; i++) {
+        results[i] = intervals[i];
+    }
+
+    return results;
+}
+
+public int[][] buildHeatmapCounts(String[] ips,
+        LocalDateTime[] intervals,
+        LocalDateTime start, LocalDateTime end) {
+
+    validateRange(start, end);
+
+    int[][] counts = new int[ips.length][intervals.length];
+
+    for (int row = 0; row < ips.length; row++) {
+        for (int col = 0; col < intervals.length; col++) {
+            for (int i = 0; i < events.length; i++) {
+
+                if (events[i].getIp().equals(ips[row])
+                        && inRange(events[i], start, end)) {
+
+                    LocalDateTime time = events[i].getTimestamp();
+                    LocalDateTime interval = intervalStart(time);
+
+                    if (interval.equals(intervals[col])) {
+                        counts[row][col]++;
+                    }
+                }
+            }
+        }
+    }
+
+    return counts;
+}
 
     public String[] find401Alerts(int threshold, LocalDateTime start, LocalDateTime end) {
         validateRange(start, end);

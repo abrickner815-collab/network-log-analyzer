@@ -100,6 +100,7 @@ public class LogAnalyzer {
                     System.out.println("quit      - Exit the program.");
                     System.out.println("requests  - Show requests from one IP in the selected time range.");
                     System.out.println("intervals - Count requests in five-minute blocks within the selected range.");
+                    System.out.println("heatmap   - Draw request counts by IP and five-minute interval.");
                     System.out.println("File paths are relative to the folder where you started the program, or can be full paths.");
                     System.out.println("CSV source addresses must be IPv4, such as 192.0.2.10.");
                     System.out.println("Times use yyyy-MM-ddTHH:mm:ss. Ranges include start and exclude end.");
@@ -111,6 +112,7 @@ public class LogAnalyzer {
                     end = null;
                     System.out.println("Loaded " + data.size() + " requests. Range reset to all times.");
                 } else if (!data.isLoaded() && (command.equals("summary") || command.equals("top")
+                        || command.equals("heatmap")
                         || command.equals("requests") || command.equals("intervals")
                         || command.equals("range") || command.equals("all")
                         || command.equals("alerts") || command.equals("save"))) {
@@ -121,21 +123,21 @@ public class LogAnalyzer {
                     System.out.println("Interval start | Request count");
                     String[] results = data.intervalCounts(start, end);
                     printRows(results);
+                } else if (command.equals("heatmap")) {
+                    String[] ips = data.getHeatmapIps(start, end);
+                    LocalDateTime[] intervals = data.getHeatmapIntervals(start, end);
+                    int[][] counts = data.buildHeatmapCounts(ips, intervals, start, end);
+                    HeatmapView view = new HeatmapView();
+                    view.show(ips, intervals, counts);
                 } else if (command.equals("top")) {
                     int limit = positiveInt("How many IPs? ");
                     String[] results = data.topIps(limit, start, end);
                     printRows(results);
-                } else if (command.equals("top")) {
-                    int limit = positiveInt("How many IPs? ");
-                    String[] results = data.topIps(limit, start, end);
-                    printRows(results);
-
                 } else if (command.equals("requests")) {
                     String ip = prompt("Source IP address: ");
                     String[] results = data.requestsForIp(ip, start, end);
                     System.out.println("Timestamp | Source IP | HTTP status");
                     printRows(results);
-
                 } else if (command.equals("range")) {
                     String startText = prompt("Start time (example: 2026-12-06T10:05:00): ");
                     LocalDateTime newStart = LogDataSet.parseTime(startText);

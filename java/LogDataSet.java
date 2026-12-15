@@ -1,7 +1,10 @@
+//LogDataSet stores all the requests in an array and performs the counting, time filtering, and alert detection
 import java.io.File;
 import java.io.IOException;
 // writes text to a file
 import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 //Represents a date and time so we can compare requests and select time ranges.
 import java.time.LocalDateTime;
 //Defines the timestamp format, such as 2026-12-06T10:05:00.
@@ -15,6 +18,7 @@ import java.util.Scanner;
 /** Stores log events and calculates statistics using arrays and loops. */
 public class LogDataSet {
     private LogEvent[] events = new LogEvent[0];
+    private File loadedFile;
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter
             .ofPattern("uuuu-MM-dd'T'HH:mm:ss").withResolverStyle(ResolverStyle.STRICT);
 
@@ -22,17 +26,18 @@ public class LogDataSet {
         return LocalDateTime.parse(text, TIMESTAMP);
     }
 
-    // Build a separate array so a failed load preserves the previous data.
+    // Builds a separate array so a failed load preserves the previous data.
     public void load(File file) throws IOException {
+        File source = file.getCanonicalFile();
         LogEvent[] loaded = new LogEvent[0];
-        try (Scanner input = new Scanner(file, "UTF-8")) {
+        try (Scanner input = new Scanner(source, "UTF-8")) {
             if (!input.hasNextLine()) {
-                throw new IOException("Expected the header timestamp,ip,status.");
+                throw new IOException("Expected plain, unquoted CSV with the header timestamp,ip,status.");
             }
             String header = input.nextLine();
             if (!header.replace("\uFEFF", "").replace(" ", "")
                     .equalsIgnoreCase("timestamp,ip,status")) {
-                throw new IOException("Expected the header timestamp,ip,status.");
+                throw new IOException("Expected plain, unquoted CSV with the header timestamp,ip,status.");
             }
             int lineNumber = 1;
             while (input.hasNextLine()) {
@@ -41,6 +46,9 @@ public class LogDataSet {
                 if (!line.isBlank()) {
                     String[] fields = line.split(",", -1);
                     try {
+                        if (line.contains("\"")) {
+                            throw new IllegalArgumentException("Use plain, unquoted CSV fields: timestamp,ip,status.");
+                        }
                         if (fields.length != 3) {
                             throw new IllegalArgumentException("Expected three comma-separated fields.");
                         }
@@ -68,6 +76,18 @@ public class LogDataSet {
             }
         }
         events = loaded;
+        loadedFile = source;
+    }
+
+    public boolean isLoaded() {
+        return loadedFile != null;
+    }
+
+    // The UI also checks this before asking for analysis options.
+    private void requireLoaded() {
+        if (!isLoaded()) {
+            throw new IllegalStateException("Load a CSV file first using the load command.");
+        }
     }
 
     public int size() {
@@ -82,6 +102,7 @@ public class LogDataSet {
     }
 
     private void validateRange(LocalDateTime start, LocalDateTime end) {
+        requireLoaded();
         if (start == null && end == null) {
             return;
         }
@@ -263,7 +284,7 @@ public class LogDataSet {
             if (counts[i] >= threshold) {
                 alerts[next] = intervals[i].format(TIMESTAMP) + " to "
                         + intervals[i].plusMinutes(5).format(TIMESTAMP)
-                        + " | " + ips[i] + " | " + counts[i] + " HTTP 401 responses";
+                        + " | " + ips[i] + " | " + counts[i] + " HTTP 401 Unauthorized responses";
                 next++;
             }
         }
@@ -282,7 +303,7 @@ public class LogDataSet {
         for (int i = 0; i < top.length; i++) {
             result = result + top[i] + "\n";
         }
-        result = result + "\n401 alerts (threshold " + threshold + ")\n";
+        result = result + "\n401 Unauthorized alerts (threshold " + threshold + ")\n";
         result = result + "Only requests in the selected range count toward fixed five-minute intervals.\n";
         String[] alerts = find401Alerts(threshold, start, end);
         for (int i = 0; i < alerts.length; i++) {
@@ -291,13 +312,54 @@ public class LogDataSet {
         return result;
     }
 
+    // Protect the source even if the user spells its path differently.
+    public void checkReportFile(File file) throws IOException {
+        requireLoaded();
+        File destination = file.getCanonicalFile();
+        if (destination.equals(loadedFile)) {
+            throw new IOException("Choose a different filename. The loaded CSV cannot be overwritten.");
+        }
+        if (destination.exists() && loadedFile.exists()
+                && Files.isSameFile(destination.toPath(), loadedFile.toPath())) {
+            throw new IOException("Choose a different filename. The loaded CSV cannot be overwritten.");
+        }
+        if (destination.isDirectory()) {
+            throw new IOException("Choose a report filename, not a folder.");
+        }
+    }
+
+    // Existing callers get the safe default: an existing report is preserved.
     public void saveReport(File file, int threshold, LocalDateTime start, LocalDateTime end) throws IOException {
+        saveReport(file, threshold, start, end, false);
+    }
+
+    public void saveReport(File file, int threshold, LocalDateTime start,
+            LocalDateTime end, boolean replaceExisting) throws IOException {
+        checkReportFile(file);
+        File destination = file.getCanonicalFile();
+        if (destination.exists() && !replaceExisting) {
+            throw new IOException("The report already exists. Confirm replacement using the save command.");
+        }
         String text = report(threshold, start, end);
-        try (PrintWriter output = new PrintWriter(file, "UTF-8")) {
-            output.print(text);
-            if (output.checkError()) {
-                throw new IOException("Could not finish writing the report.");
+
+        // Finish writing a temporary file before replacing the destination.
+        File temporary = File.createTempFile("log-report-", ".tmp", destination.getParentFile());
+        try {
+            try (PrintWriter output = new PrintWriter(temporary, "UTF-8")) {
+                output.print(text);
+                if (output.checkError()) {
+                    throw new IOException("Could not finish writing the report.");
+                }
             }
+            checkReportFile(destination);
+            if (replaceExisting) {
+                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                Files.move(temporary.toPath(), destination.toPath());
+            }
+        //finally is a block that runs after a try block, whether the operation succeeds or throws an error
+        } finally {
+            temporary.delete();
         }
     }
 }

@@ -82,6 +82,12 @@ public class LogDataSet {
     public boolean isLoaded() {
         return loadedFile != null;
     }
+    public String getLoadedFilename() {
+    if (loadedFile == null) {
+        return "None";
+    }
+    return loadedFile.getName();
+}
 
     // The UI also checks this before asking for analysis options.
     private void requireLoaded() {

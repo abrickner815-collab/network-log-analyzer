@@ -75,6 +75,13 @@ public class LogAnalyzer {
         System.out.println("Network Log Analyzer");
         System.out.println("Type help for commands. Use load, then enter a CSV path such as logs/sample.csv.");
         while (true) {
+            System.out.println("\nLoaded file: " + data.getLoadedFilename());
+            if (start == null) {
+                System.out.println("Time range: All times");
+            } else {
+                System.out.println("Time range: " + start + " to " + end);
+                System.out.println("The end time is excluded.");
+}
             System.out.print("\nCommand: ");
             if (!input.hasNextLine()) {
                 return;

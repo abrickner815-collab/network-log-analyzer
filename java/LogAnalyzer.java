@@ -89,16 +89,17 @@ public class LogAnalyzer {
             String command = input.nextLine().toLowerCase();
             try {
                 if (command.equals("help")) {
-                    System.out.println("load    - Load a plain, unquoted CSV file (timestamp,ip,status).");
-                    System.out.println("summary - Show request totals, unique IPs, and HTTP status counts.");
-                    System.out.println("top     - Show the IP addresses with the most requests.");
-                    System.out.println("range   - Select start and end times for analysis.");
-                    System.out.println("all     - Clear the time filter and analyze all loaded requests.");
-                    System.out.println("alerts  - Find repeated HTTP 401 Unauthorized responses from each IP.");
-                    System.out.println("save    - Save the current analysis to a text report.");
-                    System.out.println("help    - Show these command descriptions.");
-                    System.out.println("quit    - Exit the program.");
-                    System.out.println("request - Show requests from one IP in the selected time range.");
+                    System.out.println("load      - Load a plain, unquoted CSV file (timestamp,ip,status).");
+                    System.out.println("summary   - Show request totals, unique IPs, and HTTP status counts.");
+                    System.out.println("top       - Show the IP addresses with the most requests.");
+                    System.out.println("range     - Select start and end times for analysis.");
+                    System.out.println("all       - Clear the time filter and analyze all loaded requests.");
+                    System.out.println("alerts    - Find repeated HTTP 401 Unauthorized responses from each IP.");
+                    System.out.println("save      - Save the current analysis to a text report.");
+                    System.out.println("help      - Show these command descriptions.");
+                    System.out.println("quit      - Exit the program.");
+                    System.out.println("requests  - Show requests from one IP in the selected time range.");
+                    System.out.println("intervals - Count requests in five-minute blocks within the selected range.");
                     System.out.println("File paths are relative to the folder where you started the program, or can be full paths.");
                     System.out.println("CSV source addresses must be IPv4, such as 192.0.2.10.");
                     System.out.println("Times use yyyy-MM-ddTHH:mm:ss. Ranges include start and exclude end.");
@@ -110,12 +111,16 @@ public class LogAnalyzer {
                     end = null;
                     System.out.println("Loaded " + data.size() + " requests. Range reset to all times.");
                 } else if (!data.isLoaded() && (command.equals("summary") || command.equals("top")
-                        || command.equals("requests")
+                        || command.equals("requests") || command.equals("intervals")
                         || command.equals("range") || command.equals("all")
                         || command.equals("alerts") || command.equals("save"))) {
                     System.out.println("Load a CSV file first using the load command.");
                 } else if (command.equals("summary")) {
                     System.out.println(data.summary(start, end));
+                } else if (command.equals("intervals")) {
+                    System.out.println("Interval start | Request count");
+                    String[] results = data.intervalCounts(start, end);
+                    printRows(results);
                 } else if (command.equals("top")) {
                     int limit = positiveInt("How many IPs? ");
                     String[] results = data.topIps(limit, start, end);

@@ -252,6 +252,69 @@ public class LogDataSet {
         }
         return results;
     }
+    private LocalDateTime intervalStart(LocalDateTime time) {
+    int minute = time.getMinute() / 5 * 5;
+    return time.withMinute(minute).withSecond(0).withNano(0);
+}
+
+public String[] intervalCounts(LocalDateTime start, LocalDateTime end) {
+    validateRange(start, end);
+
+    LocalDateTime[] intervals = new LocalDateTime[events.length];
+    int[] counts = new int[events.length];
+    int intervalCount = 0;
+
+    for (int i = 0; i < events.length; i++) {
+        if (inRange(events[i], start, end)) {
+            LocalDateTime time = events[i].getTimestamp();
+            LocalDateTime interval = intervalStart(time);
+
+            int match = -1;
+
+            for (int j = 0; j < intervalCount; j++) {
+                if (intervals[j].equals(interval)) {
+                    match = j;
+                }
+            }
+
+            if (match == -1) {
+                match = intervalCount;
+                intervals[match] = interval;
+                intervalCount++;
+            }
+
+            counts[match]++;
+        }
+    }
+
+    // Sort the intervals from earliest to latest.
+    for (int i = 0; i < intervalCount; i++) {
+        int earliest = i;
+
+        for (int j = i + 1; j < intervalCount; j++) {
+            if (intervals[j].isBefore(intervals[earliest])) {
+                earliest = j;
+            }
+        }
+
+        LocalDateTime savedTime = intervals[i];
+        intervals[i] = intervals[earliest];
+        intervals[earliest] = savedTime;
+
+        int savedCount = counts[i];
+        counts[i] = counts[earliest];
+        counts[earliest] = savedCount;
+    }
+
+    String[] results = new String[intervalCount];
+
+    for (int i = 0; i < intervalCount; i++) {
+        results[i] = intervals[i].format(TIMESTAMP)
+                + " | " + counts[i] + " requests";
+    }
+
+    return results;
+}
 
     public String[] find401Alerts(int threshold, LocalDateTime start, LocalDateTime end) {
         validateRange(start, end);
@@ -266,8 +329,7 @@ public class LogDataSet {
         for (int i = 0; i < events.length; i++) {
             if (events[i].getStatus() == 401 && inRange(events[i], start, end)) {
                 LocalDateTime time = events[i].getTimestamp();
-                int minute = time.getMinute() / 5 * 5;
-                LocalDateTime interval = time.withMinute(minute).withSecond(0).withNano(0);
+                LocalDateTime interval = intervalStart(time);
                 int match = -1;
                 for (int j = 0; j < groupCount; j++) {
                     if (ips[j].equals(events[i].getIp()) && intervals[j].equals(interval)) {
